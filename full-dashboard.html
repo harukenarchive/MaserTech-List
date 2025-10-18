@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Computer Component Inventory Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        .chart-container { position: relative; width: 100%; max-width: 800px; margin-left: auto; margin-right: auto; height: 600px; max-height: 80vh; }
+        @media (max-width: 768px) { .chart-container { height: 400px; } }
+        .gemini-response { white-space: pre-wrap; background-color: #f8fafc; padding: 1rem; border-radius: 0.5rem; border: 1px solid #e2e8f0; line-height: 1.6; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-900">PC Component Inventory</h1>
+            <p class="text-lg text-gray-600 mt-2">An interactive dashboard to explore component pricing and availability.</p>
+        </header>
+
+        <nav id="category-nav" class="flex flex-wrap justify-center gap-2 mb-8"></nav>
+
+        <main id="main-content" class="space-y-8">
+            <section id="gemini-build-advisor" class="bg-white p-6 rounded-lg shadow-md">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-800">✨ AI Build Advisor</h2>
+                <p class="text-gray-600 mb-4">Enter your budget, and our AI will suggest a compatible PC build using components from our inventory.</p>
+                <div class="flex flex-col sm:flex-row gap-4 items-center">
+                    <input type="number" id="budget-input" placeholder="Enter your budget (PHP)" class="w-full sm:w-auto flex-grow p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    <button id="get-build-button" class="w-full sm:w-auto bg-blue-600 text-white font-semibold px-6 py-2 rounded-md hover:bg-blue-700 transition-colors">Generate Build</button>
+                </div>
+                <div id="build-advice-output" class="mt-4"></div>
+            </section>
+
+            <section id="summary-section">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="stats-cards"></div>
+            </section>
+
+            <section id="data-view" class="grid grid-cols-1 xl:grid-cols-2 gap-8 items-start">
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 id="table-title" class="text-2xl font-semibold text-gray-800"></h2>
+                        <button id="get-summary-button" class="bg-gray-200 text-gray-800 font-semibold px-4 py-2 text-sm rounded-md hover:bg-gray-300 transition-colors">✨ Get AI Summary</button>
+                    </div>
+                     <div id="component-summary-output" class="mb-4"></div>
+                    <input type="text" id="search-input" placeholder="Search components..." class="w-full p-2 border border-gray-300 rounded-md mb-4 focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead>
+                                <tr>
+                                    <th class="p-3 cursor-pointer" data-sort="name">Product Name</th>
+                                    <th class="p-3 cursor-pointer text-right" data-sort="price">Price (PHP)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="component-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <h2 id="chart-title" class="text-2xl font-semibold mb-4 text-gray-800"></h2>
+                    <p class="text-gray-600 mb-4">This chart displays the price distribution for the selected component category. Hover over the bars to see the exact price for each product.</p>
+                    <div class="chart-container">
+                        <canvas id="component-chart"></canvas>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const inventoryData = {
+            cpu: [
+                { name: "RYZEN 5 3400G 3.7GHZ PROCESSOR", price: 5250.00 },
+                { name: "RYZEN 3 3200G PROCESSOR", price: 3775.00 },
+                { name: "ATHLON 300 PRO 300GE 3.4GHZ PROCESSOR", price: 3150.00 },
+                { name: "RYZEN 5-5600G 3.9GHZ PROCESSOR", price: 8347.50 },
+                { name: "INTEL CORE i3-13100 3.40GHZ (TRAY TYPE) PROCESSOR", price: 9292.50 },
+                { name: "INTEL CORE i5-10400 (TRAY TYPE) 2.9GHZ PROCESSOR", price: 9660.00 },
+                { name: "RYZEN 5-5600X PROCESSOR", price: 9135.00 },
+                { name: "RYZEN 7-5700X 8 CORE 16 THREAD 4.6GHZ PROCESSOR", price: 10447.50 },
+                { name: "INTEL CORE i5-12400 2.5GHZ (TRAY TYPE) PROCESSOR", price: 10500.00 },
+                { name: "INTEL CORE i3-14100 (TRAY TYPE) PROCESSOR", price: 7875.00 },
+                { name: "INTEL CORE i5-14400 PROCESSOR", price: 10080.00 },
+                { name: "RYZEN 5 7600 6 CORES 12 THREADS 5.1GHZ PROCESSOR", price: 12589.50 },
+                { name: "RYZEN 5 9600X (TRAY TYPE) PROCESSOR", price: 14490.00 },
+                { name: "RYZEN 7 5800X PROCESSOR", price: 12736.50 },
+                { name: "AMD RYZEN 9 9900X 12 CORES 24 THREADS 4.4GHZ PROCESSOR", price: 27289.50 },
+                { name: "INTEL CORE i7-12700 2.10GHZ PROCESSOR", price: 16800.00 },
+                { name: "RYZEN 7 9700X PROCESSOR", price: 18690.00 },
+                { name: "RYZEN 7-5700G PROCESSOR", price: 11340.00 },
+                { name: "INTEL CORE i5-14600KF 3.5GHZ 14 CORES 20 THREADS PROCESSOR", price: 13015.00 },
+                { name: "RYZEN 7 9800X3D PROCESSOR", price: 33075.00 }
+            ],
+            gpu: [
+                { name: "OCPC GEFORCE GTX 1660SUPER 6GB/GDDR6/192BIT/ DUAL FAN VIDEOCARD", price: 14175.00 },
+                { name: "GALAX GEFORCE RTX 3050 EX PCI-E 6GB/OC/GDDR6/96BIT/ VIDEOCARD", price: 14385.00 },
+                { name: "ASUS DUAL GEFORCE RTX 3050/OC EDITION/8GB GDDR6/ VIDEOCARD", price: 15015.00 },
+                { name: "ASUS DUAL AMD RADEON RX 6500XT 4GB GDDR6 PCIE 4.0 OC EDITION VIDEOCARD", price: 10185.00 },
+                { name: "ASUS TUF GAMING GEFORCE RTX 5060TI OC EDITION 8GB GDDR7 3 FANS VIDEOCARD", price: 33589.50 },
+                { name: "ASUS AMD RADEON RX 9060 XT 8GB GDDR6 VIDEOCARD", price: 25147.50 },
+                { name: "GIGABYTE GEFORCE RTX 5060 EAGLE OC 8GB GDDR7 VIDEOCARD", price: 22039.50 },
+                { name: "ASUS ROG STRIX GAMING GEFORCE RTX 5070 TI 16GB GDDR7 OC VIDEOCARD", price: 76650.00 },
+                { name: "GALAX RTX 5070 EX GAMER PCI-E 12GB/GDDR7/192 BIT BLACK VIDEOCARD", price: 43995.00 },
+                { name: "GALAX RTX 5070 EX GAMER PCI-E 12GB/GDDR7/192 BIT WHITE VIDEOCARD", price: 44625.00 },
+                { name: "GALAX RTX 5070TI EX GAMER PCI-E 16GB/GDDR7/256 BIT BLACK VIDEOCARD", price: 56175.00 }
+            ],
+            motherboard: [
+                { name: "MAXSUN CHALLENGER B450M MOTHERBOARD", price: 4410.00 },
+                { name: "MSI B450M-A PRO MAX II MOTHERBOARD", price: 4567.50 },
+                { name: "ASROCK B550M PRO RS MOTHERBOARD", price: 6510.00 },
+                { name: "GIGABYTE A520M K V2 MOTHERBOARD", price: 4095.00 },
+                { name: "GIGABYTE B450M K MOTHERBOARD", price: 4305.00 },
+                { name: "RAMSTA B450 PRO MOTHERBOARD", price: 3412.50 },
+                { name: "GIGABYTE H610M-K DDR4 MOTHERBOARD", price: 5145.00 },
+                { name: "ASUS PRIME H610M-R D4 MOTHERBOARD", price: 5040.00 },
+                { name: "MSI PRO H610M-E DDR4 MOTHERBOARD", price: 5880.00 },
+                { name: "ASUS PRIME B650M-A II AM5 MOTHERBOARD", price: 8190.00 },
+                { name: "BIOSTAR B650MT AM5 MOTHERBOARD", price: 5040.00 },
+                { name: "MSI B760M GAMING PLUS WIFI AM5 MOTHERBOARD", price: 11497.50 },
+                { name: "GIGABYTE X870 GAMING X WIFI7 AM5 GAMING MOTHERBOARD", price: 15739.50 },
+                { name: "GIGABYTE B850M EAGLE GAMING X WIFI6E ICE AM5 GAMING MOTHERBOARD", price: 13397.50 },
+                { name: "GIGABYTE B650M GAMING X WIFI6E AM5 GAMING MOTHERBOARD", price: 13492.50 },
+                { name: "ASUS ROG STRIX X870E-E AM5 GAMING WIFI MOTHERBOARD", price: 37789.50 },
+                { name: "ASUS TUF GAMING B650M-PLUS WIFI AM5 GAMING MOTHERBOARD", price: 18375.00 }
+            ],
+            ssd: [
+                { name: "ADATA LEGEND 960 MAX 2TB M.2 PCIE 4.0X4 SSD", price: 10710.00 },
+                { name: "T-FORCE CARDEA A440 LITE PCIE GEN4X4 2TB M.2 SSD", price: 9240.00 },
+                { name: "ADATA LEGEND 960 PCIE GEN4 X4 M.2 NVME 1TB SSD", price: 6825.00 },
+                { name: "SAMSUNG 870 EVO 1TB SATA 2.5 SSD", price: 6772.50 },
+                { name: "T-FORCE G50 GRAPHENE M.2 GEN4 PCIE NVME SSD 1TB", price: 5880.00 },
+                { name: "HKC SHADOWWINGS600 1TB SSD SATA", price: 5197.50 },
+                { name: "ADATA SC610 USB 3.2 GEN2 500GB EXTERNAL SSD", price: 4725.00 },
+                { name: "GIGABYTE GEN4 4000E PCIE 4.0 M.2 NVME 500GB SSD", price: 4410.00 },
+                { name: "TEAM GROUP MP44L PCIE GEN4V4 500GB M.2 SSD", price: 4147.50 },
+                { name: "RAMSTA R900 512GB NVME SSD PCIE 3.0 M.2 SSD", price: 4095.00 },
+                { name: "SIMORCHIP 512GB SSD SATA", price: 3727.50 },
+                { name: "GIGABYTE 480GB SSD SATA", price: 3675.00 },
+                { name: "HKC THUNDERBIRD QW00 M.2 2280 NVME 256GB SSD", price: 3138.50 },
+                { name: "SIMORCHIP 256GB SSD SATA", price: 2625.00 },
+                { name: "LEXAR NQ100 256GB 2.5\" SSD SATA", price: 2467.50 },
+                { name: "SIMORCHIP 128GB SSD SATA", price: 1575.00 }
+            ]
+        };
+
+        let currentCategory = 'cpu';
+        let chartInstance = null;
+        let currentSort = { key: 'price', order: 'desc' };
+
+        const callGeminiAPI = async (prompt, outputElement, buttonElement) => {
+            outputElement.innerHTML = `<div class="gemini-response text-gray-500">Generating response...</div>`;
+            if(buttonElement) buttonElement.disabled = true;
+
+            // INSERT YOUR API KEY HERE:
+            const apiKey = "YOUR_GEMINI_API_KEY_HERE";
+
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = { contents: [{ parts: [{ text: prompt }] }] };
+            let retries = 3;
+            let delay = 1000;
+
+            while (retries > 0) {
+                 try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`API call failed with status: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                    if (text) {
+                        outputElement.innerHTML = `<div class="gemini-response">${text}</div>`;
+                    } else {
+                        throw new Error("No text found in API response.");
+                    }
+                    return;
+
+                } catch (error) {
+                    retries--;
+                    if (retries === 0) {
+                         outputElement.innerHTML = `<div class="gemini-response text-red-500">Error: Could not get a response from the AI. Please try again later.</div>`;
+                         console.error("API Error:", error);
+                    } else {
+                         await new Promise(res => setTimeout(res, delay));
+                         delay *= 2;
+                    }
+                } finally {
+                    if(buttonElement) buttonElement.disabled = false;
+                }
+            }
+        };
+
+        const getAiBuildAdvice = () => {
+            const budgetInput = document.getElementById('budget-input');
+            const budget = parseFloat(budgetInput.value);
+            if (isNaN(budget) || budget <= 0) {
+                alert("Please enter a valid budget.");
+                return;
+            }
+
+        ...
+
+            const allComponents = Object.entries(inventoryData).map(([category, items]) => {
+                return `${category.toUpperCase()}:\n` + items.map(item => `- ${item.name} (${formatCurrency(item.price)})`).join('\n');
+            }).join('\n\n');
+
+            const prompt = `You are a helpful PC building expert. Based ONLY on the following list of available components, suggest a balanced and compatible PC build (CPU, Motherboard, GPU, SSD) for a budget of ${formatCurrency(budget)}. Explain why you chose each component. Ensure the total price is as close as possible to the budget without exceeding it.
+
+Available Components:
+${allComponents}
+`;
+            const outputElement = document.getElementById('build-advice-output');
+            const buttonElement = document.getElementById('get-build-button');
+            callGeminiAPI(prompt, outputElement, buttonElement);
+        };
+
+        const getAiComponentSummary = () => {
+            const currentItems = inventoryData[currentCategory];
+            const itemList = currentItems.map(item => `- ${item.name} (${formatCurrency(item.price)})`).join('\\n');
+            const categoryName = currentCategory.toUpperCase();
+
+            const prompt = `Act as a tech analyst. Provide a brief market summary for ${categoryName} components. Briefly explain the current trends and what a consumer should look for at different price points (entry-level, mid-range, high-end). Use the following list of products as context for your analysis. Do not just list the products; provide a general market overview.
+
+Available ${categoryName}s:
+${itemList}
+`;
+            const outputElement = document.getElementById('component-summary-output');
+             const buttonElement = document.getElementById('get-summary-button');
+            callGeminiAPI(prompt, outputElement, buttonElement);
+        };
+
+
+        const formatCurrency = (value) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value);
+
+        const renderNavigation = () => {
+            const navContainer = document.getElementById('category-nav');
+            navContainer.innerHTML = '';
+            Object.keys(inventoryData).forEach(key => {
+                const button = document.createElement('button');
+                button.textContent = key.toUpperCase();
+                button.dataset.category = key;
+                button.className = `px-4 py-2 text-sm font-medium rounded-md transition-colors ${currentCategory === key ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`;
+                button.onclick = () => {
+                    currentCategory = key;
+                    renderView();
+                };
+                navContainer.appendChild(button);
+            });
+        };
+
+        const renderStats = (data) => {
+            const statsContainer = document.getElementById('stats-cards');
+            statsContainer.innerHTML = '';
+
+            if (data.length === 0) return;
+
+            const totalItems = data.length;
+            const avgPrice = data.reduce((sum, item) => sum + item.price, 0) / totalItems;
+            const mostExpensive = data.reduce((max, item) => item.price > max.price ? item : max, data[0]);
+
+            const stats = [
+                { label: 'Total Items', value: totalItems, icon: '📦' },
+                { label: 'Average Price', value: formatCurrency(avgPrice), icon: '💰' },
+                { label: 'Most Expensive', value: mostExpensive.name, sub: formatCurrency(mostExpensive.price), icon: '💎' }
+            ];
+
+            stats.forEach(stat => {
+                const card = document.createElement('div');
+                card.className = 'bg-white p-6 rounded-lg shadow-md flex items-start';
+                card.innerHTML = `
+                    <div class="text-3xl mr-4">${stat.icon}</div>
+                    <div>
+                        <div class="text-sm text-gray-500">${stat.label}</div>
+                        <div class="text-xl font-semibold text-gray-800">${stat.value}</div>
+                        ${stat.sub ? `<div class="text-sm text-gray-500">${stat.sub}</div>` : ''}
+                    </div>
+                `;
+                statsContainer.appendChild(card);
+            });
+        };
+
+        const renderTable = (data) => {
+            const tableBody = document.getElementById('component-table-body');
+            tableBody.innerHTML = '';
+            data.forEach(item => {
+                const row = document.createElement('tr');
+                row.className = 'border-b border-gray-200 hover:bg-gray-50';
+                row.innerHTML = `
+                    <td class="p-3">${item.name}</td>
+                    <td class="p-3 text-right font-medium">${formatCurrency(item.price)}</td>
+                `;
+                tableBody.appendChild(row);
+            });
+        };
+
+        const renderChart = (data) => {
+            const ctx = document.getElementById('component-chart').getContext('2d');
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+
+            const sortedData = [...data].sort((a, b) => b.price - a.price);
+
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: sortedData.map(item => item.name),
+                    datasets: [{
+                        label: 'Price (PHP)',
+                        data: sortedData.map(item => item.price),
+                        backgroundColor: 'rgba(59, 130, 246, 0.7)',
+                        borderColor: 'rgba(59, 130, 246, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `${context.dataset.label}: ${formatCurrency(context.raw)}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            ticks: { callback: function(value) { return '₱' + (value / 1000) + 'k'; } }
+                        },
+                        y: {
+                           ticks: {
+                                autoSkip: false,
+                                callback: function(value, index, values) {
+                                    const label = this.getLabelForValue(value);
+                                    return label.length > 40 ? label.substring(0, 40) + '...' : label;
+                                }
+                           }
+                        }
+                    }
+                }
+            });
+        };
+
+        const sortData = (data, key, order) => {
+            return [...data].sort((a, b) => {
+                if (a[key] < b[key]) return order === 'asc' ? -1 : 1;
+                if (a[key] > b[key]) return order === 'asc' ? 1 : -1;
+                return 0;
+            });
+        };
+
+        const renderView = () => {
+            const categoryName = currentCategory.toUpperCase();
+            document.getElementById('table-title').textContent = `${categoryName} Details`;
+            document.getElementById('chart-title').textContent = `${categoryName} Price Comparison`;
+
+            document.getElementById('search-input').value = '';
+            document.getElementById('component-summary-output').innerHTML = '';
+            let data = inventoryData[currentCategory];
+            data = sortData(data, currentSort.key, currentSort.order);
+
+            renderNavigation();
+            renderStats(data);
+            renderTable(data);
+            renderChart(data);
+        };
+
+        document.getElementById('search-input').addEventListener('keyup', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            let data = inventoryData[currentCategory];
+            const filteredData = data.filter(item => item.name.toLowerCase().includes(searchTerm));
+            const sortedFilteredData = sortData(filteredData, currentSort.key, currentSort.order);
+            renderTable(sortedFilteredData);
+        });
+
+        document.querySelector('thead').addEventListener('click', (e) => {
+            const key = e.target.dataset.sort;
+            if (!key) return;
+
+            const order = currentSort.key === key && currentSort.order === 'asc' ? 'desc' : 'asc';
+            currentSort = { key, order };
+
+            let data = inventoryData[currentCategory];
+            const searchTerm = document.getElementById('search-input').value.toLowerCase();
+            if (searchTerm) {
+                data = data.filter(item => item.name.toLowerCase().includes(searchTerm));
+            }
+
+            const sortedData = sortData(data, key, order);
+            renderTable(sortedData);
+        });
+
+        document.getElementById('get-build-button').addEventListener('click', getAiBuildAdvice);
+        document.getElementById('get-summary-button').addEventListener('click', getAiComponentSummary);
+
+        document.addEventListener('DOMContentLoaded', renderView);
+    </script>
+</body>
+</html>
